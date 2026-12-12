@@ -386,6 +386,7 @@ def book(
             all_results: list = []
 
             if spec.no_overlap:
+                # Booking without the overlap check could double-book, so abort instead.
                 try:
                     existing = client.get_my_bookings()
                     for b in existing:
@@ -402,14 +403,19 @@ def book(
                                     + timedelta(minutes=duration_minutes)
                                 ).time()
                             booked_times[bdate].append((bstart, bend))
-                        except Exception:
-                            pass
+                        except ValueError as e:
+                            raise BookingError(
+                                f"Cannot parse existing booking {b.date_str} {b.time_str}: {e}"
+                            ) from e
                     if existing:
                         logging.info(
                             "Loaded %d existing booking(s) for overlap check", len(existing)
                         )
-                except Exception:
-                    pass
+                except (SessionExpiredError, BookingError):
+                    raise
+                except Exception as e:
+                    logging.exception("Loading existing bookings failed")
+                    raise BookingError(f"Cannot load existing bookings for no_overlap: {e}") from e
 
             # Pre-compute slot metadata; round-robin distributes 1 booking per slot per round
             # so count:100 fills quota evenly across all days instead of front-loading day 1.
