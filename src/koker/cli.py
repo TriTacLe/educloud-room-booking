@@ -614,8 +614,8 @@ def book(
                     to, from_addr, app_password = cfg.notifications.gmail.resolve()
                     if to and app_password:
                         send_alert(
-                            subject=f"koker: quota reached ({booking_num - 1} booked)",
-                            body=f"NTNU booking quota exhausted after {booking_num - 1} booking(s). No further bookings will be made until the quota resets.",
+                            subject=f"koker: quota reached ({len(all_results)} booked)",
+                            body=f"NTNU booking quota exhausted after {len(all_results)} booking(s). No further bookings will be made until the quota resets.",
                             to=to,
                             app_password=app_password,
                             from_addr=from_addr,
