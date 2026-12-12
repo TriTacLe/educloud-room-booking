@@ -705,7 +705,7 @@ def book(
                 print("Rolling back bookings made in this run...")
                 try:
                     client = TPClient(page)  # type: ignore[possibly-undefined]
-                    cancelled = client.cancel_all_bookings()
+                    cancelled = client.cancel_n_bookings(booked_ids)
                     print(f"Rolled back {cancelled} booking(s).")
                 except Exception:
                     pass
