@@ -245,16 +245,24 @@ class TPClient:
         )
 
         try:
-            rooms_data: Any = self.page.evaluate(
+            result: Any = self.page.evaluate(
                 f"""async () => {{
-                    const resp = await fetch({possible_url!r}, {{credentials: "include"}});
-                    if (!resp.ok) return [];
-                    return await resp.json();
+                    const resp = await fetch({possible_url!r}, {{credentials: "include", redirect: "manual"}});
+                    const json = resp.ok ? await resp.json() : null;
+                    return {{status: resp.status, type: resp.type, json}};
                 }}"""
             )
         except Exception as e:
             logger.warning("possible.php fetch failed: %s", e)
-            rooms_data = []
+            return []
+
+        # A redirect from possible.php means the session was bounced to login.
+        status = result["status"]
+        if status in (401, 403) or result["type"] == "opaqueredirect":
+            raise SessionExpiredError(f"possible.php returned {status} ({result['type']})")
+        rooms_data = result["json"]
+        if rooms_data is None:
+            logger.warning("possible.php returned HTTP %s", status)
 
         logger.debug("possible.php returned %d rooms total", len(rooms_data) if rooms_data else 0)
         return rooms_data or []
