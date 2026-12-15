@@ -15,11 +15,11 @@ import typer
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).parent.parent.parent / ".env", override=False)
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
 
 from koker.auth import LoginTimeoutError, get_authenticated_context, refresh_session
 from koker.config import load_config
-from koker.models import SearchCriteria
+from koker.models import BookingResult, SearchCriteria
 from koker.rules import (
     RuleViolation,
     validate_duration,
@@ -64,34 +64,33 @@ def _setup_logging(verbose: bool) -> None:
     )
 
 
-def _save_debug(page: object, label: str) -> None:
-    from playwright.sync_api import Page as _Page
-
+def _save_debug(page: Page, label: str) -> None:
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = DEBUG_DIR / f"{ts}-{label}"
     out.mkdir(parents=True, exist_ok=True)
     try:
-        p: _Page = page  # type: ignore[assignment]
-        p.screenshot(path=str(out / "page.png"), full_page=True)
-        (out / "page.html").write_text(p.content(), encoding="utf-8")
+        page.screenshot(path=str(out / "page.png"), full_page=True)
+        (out / "page.html").write_text(page.content(), encoding="utf-8")
         print(f"Debug snapshot saved to {out}/")
     except Exception:
         pass
 
 
-def _open_browser(p: object, headless: bool = True) -> tuple:
-    browser, ctx, page = get_authenticated_context(p, headless=headless)  # type: ignore[arg-type]
-    return browser, ctx, page
+def _open_browser(p: Playwright, headless: bool = True) -> tuple[Browser, BrowserContext, Page]:
+    return get_authenticated_context(p, headless=headless)
 
 
-def _close_browser(browser: object, ctx: object, page: object) -> None:
+def _close_browser(browser: Browser | None, ctx: BrowserContext | None, page: Page | None) -> None:
     try:
-        page.close()  # type: ignore[union-attr]
-        ctx.close()  # type: ignore[union-attr]
+        if page:
+            page.close()
+        if ctx:
+            ctx.close()
     except Exception:
         pass
     try:
-        browser.close()  # type: ignore[union-attr]
+        if browser:
+            browser.close()
     except Exception:
         pass
 
@@ -345,7 +344,7 @@ def book(
 
     duration_minutes = int(duration_td.total_seconds() // 60)
 
-    skipped: set[tuple] = set()
+    skipped: set[tuple[_date, str]] = set()
     for slot_date, slot_start, _ in spec.all_slots():
         try:
             validate_lookahead(slot_date, slot_start)
@@ -383,7 +382,7 @@ def book(
             timed_out = False
             booked_per_slot: dict[tuple[_date, str], set[str]] = defaultdict(set)
             booked_times: dict[_date, list[tuple[dtime, dtime]]] = defaultdict(list)
-            all_results: list = []
+            all_results: list[BookingResult] = []
 
             if spec.no_overlap:
                 # Booking without the overlap check could double-book, so abort instead.
@@ -394,9 +393,9 @@ def book(
                             continue
                         try:
                             bdate = datetime.strptime(b.date_str, "%d.%m.%Y").date()
-                            bstart = dtime(*map(int, b.time_str.split(":")))
+                            bstart = datetime.strptime(b.time_str, "%H:%M").time()
                             if b.end_str:
-                                bend = dtime(*map(int, b.end_str.split(":")))
+                                bend = datetime.strptime(b.end_str, "%H:%M").time()
                             else:
                                 bend = (
                                     datetime.combine(_date.today(), bstart)
@@ -710,7 +709,7 @@ def book(
             if rollback and booked_ids and page:
                 print("Rolling back bookings made in this run...")
                 try:
-                    client = TPClient(page)  # type: ignore[possibly-undefined]
+                    client = TPClient(page)
                     cancelled = client.cancel_n_bookings(booked_ids)
                     print(f"Rolled back {cancelled} booking(s).")
                 except Exception as rb_err:

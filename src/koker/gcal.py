@@ -4,6 +4,7 @@ import logging
 import subprocess
 import threading
 from pathlib import Path
+from typing import Any
 
 from koker.models import BookingResult
 
@@ -26,14 +27,14 @@ def _copy_to_clipboard(text: str) -> bool:
     return False
 
 
-def _get_creds(credentials_path: Path, token_path: Path, interactive: bool = False):  # type: ignore[return]
+def _get_creds(credentials_path: Path, token_path: Path, interactive: bool = False) -> Any:
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     creds = None
     if token_path.exists():
-        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)  # type: ignore[no-untyped-call]
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
             creds.refresh(Request())
@@ -45,7 +46,7 @@ def _get_creds(credentials_path: Path, token_path: Path, interactive: bool = Fal
                 )
             flow = InstalledAppFlow.from_client_secrets_file(str(credentials_path), SCOPES)
             # Disable PKCE - conflicts with access_type=offline on Google's OAuth endpoint
-            flow.oauth2session.create_pkce_tokens = lambda: None  # type: ignore[method-assign]
+            flow.oauth2session.create_pkce_tokens = lambda: None
 
             if interactive:
                 # Intercept the auth URL so we can print + copy it before the browser opens
@@ -57,7 +58,7 @@ def _get_creds(credentials_path: Path, token_path: Path, interactive: bool = Fal
                     _captured.append(url)
                     return url, state
 
-                flow.authorization_url = _capturing  # type: ignore[method-assign]
+                flow.authorization_url = _capturing
 
                 def _announce() -> None:
                     for _ in range(100):
@@ -123,7 +124,7 @@ def create_event(
     ]
     description = "\n".join(line for line in desc_lines if line)
 
-    event: dict = {
+    event: dict[str, Any] = {
         "summary": f"{result.room.name} - NTNU",
         "location": ", ".join(location_parts),
         "description": description,
@@ -144,6 +145,6 @@ def create_event(
         .insert(calendarId=calendar_id, body=event, sendUpdates=send_updates)
         .execute()
     )
-    event_id = created.get("id", "")
+    event_id: str = created.get("id", "")
     logger.info("Calendar event created: %s", created.get("htmlLink", event_id))
     return event_id

@@ -180,7 +180,7 @@ def _extract_mfa_number(page: Page) -> str:
         # Look for 2-digit numbers surrounded by whitespace (the displayed code)
         matches = re.findall(r"(?<!\d)(\d{2})(?!\d)", body)
         if matches:
-            return matches[0]
+            return str(matches[0])
     except Exception:
         pass
     return ""
