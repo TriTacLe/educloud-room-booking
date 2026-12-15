@@ -46,6 +46,10 @@ select = ["E", "F", "I"]
 strict = true
 files = ["src"]
 
+[[tool.mypy.overrides]]
+module = ["google_auth_oauthlib.*", "googleapiclient.*"]
+ignore_missing_imports = true
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
